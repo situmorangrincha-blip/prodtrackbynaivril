@@ -6,16 +6,15 @@ import { TransitionProvider, TLink } from './Transition'
 import Background from './Background'
 import Banner from './Banner'
 import Settings from './Settings'
-import EntityForm from './EntityForm'
+import Editor from './Editor'
 import DailyReport from './DailyReport'
 import { Panel } from './ui'
 import { SITE_TITLE, TAGLINE, QUOTE, OWNER_NAME } from '@/lib/config'
 import { DEFAULTS, applyTheme, readTheme, saveTheme } from '@/lib/theme'
 
 const NAV = [
-  ['➕', 'Quick-Add', [['Tambah Tugas', 'task'], ['Tulis Opini', 'opini'], ['Tulis Fiksi', 'fiksi']], 'form'],
-  ['🗂️', 'Organize', [['Beranda', '/'], ['To-do', '/tasks'], ['Tulisan', '/writing']], 'link'],
-  ['💡', 'Knowledge', [['Semua tulisan', '/writing'], ['Opini', '/writing?k=opini'], ['Fiksi', '/writing?k=fiksi']], 'link'],
+  ['🗂️', 'Organize', [['Beranda', '/'], ['To-do Lists', '/tasks'], ['Kalender', '/tasks?v=kalender'], ['Grafik', '/tasks?v=grafik']]],
+  ['💡', 'Knowledge', [['Semua tulisan', '/writing'], ['Opini', '/writing?k=opini'], ['Fiksi', '/writing?k=fiksi']]],
 ]
 
 function Logo() {
@@ -29,7 +28,7 @@ function Logo() {
 }
 
 function Frame({ children }) {
-  const { data, mode, problem, hasLocal, importLocal, openForm, form, toast } = useApp()
+  const { data, mode, problem, hasLocal, importLocal, select, sel, toast } = useApp()
   const pathname = usePathname()
   const [theme, setTheme] = useState(DEFAULTS)
   const [showSet, setShowSet] = useState(false)
@@ -37,8 +36,8 @@ function Frame({ children }) {
 
   useEffect(() => { const t = readTheme(); setTheme(t); applyTheme(t) }, [])
   useEffect(() => { setNav(false) }, [pathname])
+  useEffect(() => { if (sel) { setNav(true); window.scrollTo({ top: 0, behavior: 'smooth' }) } }, [sel])
   const changeTheme = useCallback((t) => { setTheme(t); applyTheme(t); saveTheme(t) }, [])
-  const act = (to) => { setNav(false); if (to === 'task') openForm('task'); else openForm('post', { kind: to }) }
   const link = (name, href) => (
     <TLink key={name + href} href={href} color="var(--accent)" label={name} className={`nav-a ${pathname === href.split('?')[0] && !href.includes('?') ? 'on' : ''}`}>{name}</TLink>
   )
@@ -65,14 +64,19 @@ function Frame({ children }) {
 
         <div className="layout">
           <aside className={`side ${nav ? 'open' : ''}`}>
+            {data && sel && <Editor />}
+            <Panel icon="➕" title="Quick-Add" collapsible={false} className="navp">
+              <nav>
+                <button className="nav-a" onClick={() => select('list')}>＋ To-do list baru</button>
+                <button className="nav-a" onClick={() => select('section')}>＋ Section baru</button>
+                <button className="nav-a" onClick={() => select('post', null, { kind: 'opini' })}>＋ Tulis opini</button>
+                <button className="nav-a" onClick={() => select('post', null, { kind: 'fiksi' })}>＋ Tulis fiksi</button>
+              </nav>
+            </Panel>
             {data && <DailyReport />}
-            {NAV.map(([ic, title, items, kind]) => (
+            {NAV.map(([ic, title, items]) => (
               <Panel key={title} icon={ic} title={title} collapsible={false} className="navp">
-                <nav>
-                  {items.map(([name, to]) => kind === 'form'
-                    ? <button key={name} className="nav-a" onClick={() => act(to)}>{name}</button>
-                    : link(name, to))}
-                </nav>
+                <nav>{items.map(([name, to]) => link(name, to))}</nav>
               </Panel>
             ))}
           </aside>
@@ -82,8 +86,7 @@ function Frame({ children }) {
       </div>
 
       {showSet && <Settings theme={theme} onChange={changeTheme} onClose={() => setShowSet(false)} />}
-      {form && <EntityForm key={form.kind + (form.initial.id || 'new')} />}
-      {toast && <div className="toast" role="status">{toast}</div>}
+      {toast && <div className="toast ok" role="status">{toast}</div>}
     </>
   )
 }

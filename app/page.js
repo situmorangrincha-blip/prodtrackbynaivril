@@ -2,157 +2,82 @@
 import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useApp } from '@/lib/store'
-import { Panel, Tabs, Empty } from '@/components/ui'
+import { Panel, Tabs, Empty, CountUp } from '@/components/ui'
 import PixelArt from '@/components/PixelArt'
+import ListCard from '@/components/ListCard'
+import SectionCard from '@/components/SectionCard'
+import CalendarView from '@/components/CalendarView'
+import ProgressBoard from '@/components/ProgressBoard'
+import { BarChart } from '@/components/Charts'
 import { TLink } from '@/components/Transition'
-import { PRI } from '@/components/TaskRow'
-import { taskStats, pickFrog } from '@/lib/stats'
-import { HARI, BLN, ymd, addDays, weekStart, today, label } from '@/lib/dates'
+import { listStat, activity, pickFrog, pct } from '@/lib/calc'
 
 const COLORS = { opini: '#8B6CFF', fiksi: '#22C3A6' }
 
-function Weekly() {
-  const { data, update } = useApp()
-  const [mode, setMode] = useState('week')
-  const [off, setOff] = useState(0)
-  const t0 = today()
-  const base = mode === 'week' ? addDays(weekStart(new Date()), off * 7) : new Date(new Date().getFullYear(), new Date().getMonth() + off, 1)
-  const days = useMemo(() => {
-    if (mode === 'week') return Array.from({ length: 7 }, (_, i) => addDays(base, i))
-    const first = weekStart(base), end = new Date(base.getFullYear(), base.getMonth() + 1, 0)
-    const n = Math.ceil(((end - first) / 864e5 + 1) / 7) * 7
-    return Array.from({ length: n }, (_, i) => addDays(first, i))
-  }, [mode, off]) // eslint-disable-line
-  const title = mode === 'week' ? `${days[0].getDate()} ${BLN[days[0].getMonth()]} – ${days[6].getDate()} ${BLN[days[6].getMonth()]} ${days[6].getFullYear()}` : `${BLN[base.getMonth()]} ${base.getFullYear()}`
-  const by = (k) => data.tasks.filter((t) => t.due === k)
-
-  return (
-    <Panel icon="🗓️" title="Weekly-Overview" className="weekly">
-      <div className="wk-head">
-        <Tabs tabs={[['week', 'Minggu ini'], ['month', 'Bulan ini']]} value={mode} onChange={(m) => { setMode(m); setOff(0) }} />
-        <div className="wk-nav">
-          <b>{title}</b>
-          <button className="icon-btn sm" onClick={() => setOff(off - 1)} aria-label="Sebelumnya">‹</button>
-          <button className="btn ghost xs" onClick={() => setOff(0)}>Hari ini</button>
-          <button className="icon-btn sm" onClick={() => setOff(off + 1)} aria-label="Berikutnya">›</button>
-        </div>
-      </div>
-      <div className={`cal ${mode}`}>
-        {days.slice(0, 7).map((d) => <div key={d.getDay()} className="dow">{HARI[d.getDay()]}</div>)}
-        {days.map((d) => {
-          const k = ymd(d), ts = by(k), muted = mode === 'month' && d.getMonth() !== base.getMonth()
-          return (
-            <div key={k} className={`day ${k === t0 ? 'now' : ''} ${muted ? 'dim' : ''}`}>
-              <span className="dn">{d.getDate()}</span>
-              {(mode === 'week' ? ts : ts.slice(0, 2)).map((t) => (
-                <div key={t.id} className={`wtask ${t.done ? 'is-done' : k < t0 ? 'late' : ''}`}>
-                  <p>{t.title}</p>
-                  {mode === 'week' && <button onClick={() => update('tasks', t.id, { done: !t.done })}>{t.done ? 'Selesai ✓' : 'Tandai selesai'}</button>}
-                </div>
-              ))}
-              {mode === 'month' && ts.length > 2 && <small className="more">+{ts.length - 2}</small>}
-            </div>
-          )
-        })}
-      </div>
-    </Panel>
-  )
-}
-
-
 function Dashboard() {
-  const { data, openForm, update } = useApp()
+  const { data, select } = useApp()
   const router = useRouter()
-  const [tt, setTt] = useState('open')
-  const t0 = today()
-  const open = data.tasks.filter((t) => !t.done)
-  const done = data.tasks.filter((t) => t.done)
-  const st = useMemo(() => taskStats(data.tasks), [data.tasks])
-  const frog = pickFrog(open)
-  const late = open.filter((t) => t.due && t.due < t0)
-  const dueToday = open.filter((t) => t.due === t0)
-  const list = (tt === 'open'
-    ? [...open].sort((a, b) => a.priority - b.priority || (a.due || '9').localeCompare(b.due || '9'))
-    : [...done].sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)))
-  ).slice(0, 6)
-  const cards = [
-    ['frog', '#F0476E', '🐸', 'Frog hari ini', [['b1', 'Prioritas', frog ? `P${frog.priority}` : '–'], ['b2', 'Tenggat', frog?.due ? label(frog.due) : 'Fleksibel'], ['b3', 'Terbuka', open.length]], frog ? frog.title : 'Belum ada'],
-    ['hari', '#FFB020', '📅', 'Hari-Ini', [['b1', 'Jatuh tempo', dueToday.length], ['b2', 'Selesai hari ini', st.today], ['b3', 'Telat', late.length]]],
-    ['streak', '#22C3A6', '🔥', 'Streak', [['b1', 'Beruntun', `${st.streak} hari`], ['b2', 'Selesai 7 hari', st.week], ['b3', 'Total selesai', done.length]]],
-    ['opini', '#8B6CFF', '💭', 'Opini', [['b1', 'Tulisan', data.posts.filter((p) => p.kind === 'opini').length], ['b2', 'Terbaru', data.posts.find((p) => p.kind === 'opini')?.title?.slice(0, 14) || '–']]],
-    ['fiksi', '#22C3A6', '📖', 'Fiksi', [['b1', 'Cerita', data.posts.filter((p) => p.kind === 'fiksi').length], ['b2', 'Terbaru', data.posts.find((p) => p.kind === 'fiksi')?.title?.slice(0, 14) || '–']]],
-  ]
+  const [st, setSt] = useState('open')
+  const [sec, setSec] = useState('all')
+  const act = useMemo(() => activity(data.items, 14), [data.items])
+  const stats = useMemo(() => data.lists.map((l) => ({ l, s: listStat(l, data.items) })), [data])
+  const openN = stats.filter((x) => !x.s.complete).length
+  const doneN = stats.length - openN
+  const totalItems = data.items.length, doneItems = data.items.filter((i) => i.done).length
+  const frog = pickFrog(data.lists, data.items)
+  const shown = stats
+    .filter(({ l, s }) => (sec === 'all' || l.section_id === sec) && (st === 'all' || (st === 'open' ? !s.complete : s.complete)))
+    .sort((a, b) => Number(b.l.frog) - Number(a.l.frog) || a.l.priority - b.l.priority || (a.l.due || '9').localeCompare(b.l.due || '9'))
+    .slice(0, 9)
   const tiles = [
-    ['Eat-That-Frog', '/tasks', '#F0476E', `${open.length} tugas terbuka · ${late.length} telat`],
-    ['Opini', '/writing?k=opini', '#8B6CFF', `${data.posts.filter((p) => p.kind === 'opini').length} tulisan opini`],
-    ['Fiksi', '/writing?k=fiksi', '#22C3A6', `${data.posts.filter((p) => p.kind === 'fiksi').length} cerita fiksi`],
+    ['Eat-That-Frog', '/tasks', '#F0476E', frog ? `🐸 ${frog.title}` : 'Belum ada frog'],
+    ['Kalender-Progress', '/tasks?v=kalender', '#FFB020', `${pct(doneItems, totalItems)}% item selesai · streak ${act.streak} hari`],
+    ['Tulisan', '/writing', '#8B6CFF', `${data.posts.length} tulisan`],
   ]
 
   return (
     <div className="dash">
-      <Panel icon="🌸" title="Fokus-Hari-Ini" actions={<button className="addrow" onClick={() => openForm('task')}>+ Tugas</button>}>
+      <Panel icon="🌸" title="Sections" actions={<button className="addrow" onClick={() => select('section')}>+ Section</button>}>
         <div className="grid g5">
-          {cards.map(([id, c, ic, name, stats, sub]) => (
-            <button key={id} className="card acard" style={{ '--c': c }} onClick={() => router.push(id === 'opini' || id === 'fiksi' ? `/writing?k=${id}` : '/tasks')}>
-              <div className="cover"><PixelArt seed={id} color={c} /></div>
-              <div className="cbody">
-                <h3><span aria-hidden="true">{ic}</span> {name}</h3>
-                {sub && <p className="stat"><b>{sub}</b></p>}
-                {stats.map(([cl, k, v]) => <p key={k} className="stat"><i className={cl} />{k} <b>{v}</b></p>)}
-              </div>
-            </button>
-          ))}
+          {data.sections.map((s, i) => <SectionCard key={s.id} s={s} idx={i} active={sec === s.id} onOpen={() => setSec(sec === s.id ? 'all' : s.id)} />)}
         </div>
+        {!data.sections.length && <Empty action={<button className="btn ghost xs" onClick={() => select('section')}>Buat section</button>}>Belum ada section.</Empty>}
       </Panel>
 
       <div className="row2">
         <Panel icon="📊" title="Grafik-Selesai">
-          <svg viewBox="0 0 300 130" className="chart" role="img" aria-label="Tugas selesai 14 hari">
-            {[0.5, 1].map((g) => <line key={g} x1="0" x2="300" y1={104 - g * 92} y2={104 - g * 92} className="grid" />)}
-            {st.days.map((d, i) => {
-              const bw = 14, x = i * 21.4 + 3, h = (d.n / st.max) * 92, hf = (d.frogs / st.max) * 92
-              return (
-                <g key={d.k} className="bar" style={{ '--i': i }}>
-                  <rect x={x} y={104 - h} width={bw} height={Math.max(h, 2)} rx="3" fill={i === 13 ? 'var(--accent)' : 'rgba(var(--accent-rgb),.35)'} />
-                  {hf > 0 && <rect x={x} y={104 - h} width={bw} height={hf} rx="3" fill="var(--p1)" />}
-                  <text x={x + bw / 2} y="122" textAnchor="middle">{d.d.getDate()}</text>
-                  <title>{label(d.k)}: {d.n} selesai</title>
-                </g>
-              )
-            })}
-          </svg>
-          <p className="legend"><i style={{ background: 'var(--accent)' }} />Selesai <i style={{ background: 'var(--p1)' }} />Frog</p>
+          <BarChart days={act.days} max={act.max} />
+          <div className="kpis">
+            <div><b><CountUp to={act.total} /></b><span>item / 14 hari</span></div>
+            <div><b><CountUp to={act.streak} /></b><span>hari streak</span></div>
+            <div><b><CountUp to={pct(doneItems, totalItems)} suffix="%" /></b><span>total progres</span></div>
+          </div>
         </Panel>
-        <Panel icon="✅" title="To-do" actions={<button className="addrow" onClick={() => openForm('task')}>+ Tugas</button>}>
-          <Tabs tabs={[['open', 'Berjalan'], ['done', 'Selesai']]} value={tt} onChange={setTt} />
-          {list.length ? (
-            <div className="grid g3">
-              {list.map((t) => (
-                <article key={t.id} className={`card gcard ${t.done ? 'is-ach' : ''}`}>
-                  <div className="ctop"><h3>{t.title}</h3><button className="icon-btn sm" onClick={() => openForm('task', t)} aria-label="Ubah">✎</button></div>
-                  <p className="chip-line"><span style={{ color: PRI[t.priority || 2].c }}>●</span> {PRI[t.priority || 2].n}{t.frog ? ' · 🐸' : ''}{t.due ? ` · ${label(t.due)}` : ' · fleksibel'}{t.due && t.due < t0 && !t.done ? ' · telat' : ''}</p>
-                  <div className="crow"><button className="btn ghost xs" onClick={() => update('tasks', t.id, { done: !t.done })}>{t.done ? 'Buka lagi' : '✓ Selesai'}</button></div>
-                </article>
-              ))}
-            </div>
-          ) : <Empty>{tt === 'open' ? 'Belum ada tugas. Tambah satu.' : 'Belum ada yang selesai.'}</Empty>}
-        </Panel>
+        <Panel icon="📈" title="Progress-Board"><ProgressBoard /></Panel>
       </div>
 
+      <Panel icon="✅" title="To-do-Lists" actions={<button className="addrow" onClick={() => select('list')}>+ To-do list</button>}>
+        <Tabs tabs={[['open', `Berjalan (${openN})`], ['done', `Selesai (${doneN})`], ['all', 'Semua']]} value={st} onChange={setSt}
+          extra={sec !== 'all' ? <button className="chipf on" onClick={() => setSec('all')}>{data.sections.find((s) => s.id === sec)?.name} ×</button> : null} />
+        {shown.length ? <div className="grid g3 lgrid">{shown.map(({ l }, i) => <ListCard key={l.id} list={l} idx={i} />)}</div>
+          : <Empty action={<button className="btn ghost xs" onClick={() => select('list')}>Buat to-do list</button>}>Belum ada to-do list di sini.</Empty>}
+        {stats.length > 9 && <p className="more-l"><TLink href="/tasks" color="var(--accent)" label="To-do Lists">Lihat semua →</TLink></p>}
+      </Panel>
+
       <div className="tiles three">
-        {tiles.map(([n, h, c, s]) => (
-          <TLink key={h} href={h} color={c} label={n.replace('-', ' ')} className="card tile">
+        {tiles.map(([n, h, c, s], i) => (
+          <TLink key={h} href={h} color={c} label={n.replace(/-/g, ' ')} className="card tile" style={{ '--i': i }}>
             <div className="cover"><PixelArt seed={n} color={c} /></div>
             <div className="cbody"><h3>{n}</h3><p className="muted">{s}</p></div>
           </TLink>
         ))}
       </div>
 
-      <Panel icon="📓" title="Tulisan-Terbaru" actions={<button className="addrow" onClick={() => openForm('post', { kind: 'opini' })}>+ Tulisan</button>}>
+      <Panel icon="📓" title="Tulisan-Terbaru" actions={<button className="addrow" onClick={() => select('post', null, { kind: 'opini' })}>+ Tulisan</button>}>
         {data.posts.length ? (
           <div className="grid g5">
-            {data.posts.slice(0, 5).map((p) => (
-              <button key={p.id} className="card acard" style={{ '--c': COLORS[p.kind] || '#8B6CFF' }} onClick={() => router.push(`/writing?k=${p.kind}`)}>
+            {data.posts.slice(0, 5).map((p, i) => (
+              <button key={p.id} className="card acard" style={{ '--c': COLORS[p.kind] || '#8B6CFF', '--i': i }} onClick={() => router.push(`/writing?k=${p.kind}`)}>
                 <div className="cover"><PixelArt seed={p.id} color={COLORS[p.kind] || '#8B6CFF'} /></div>
                 <div className="cbody">
                   <h3>{p.title}</h3>
@@ -165,7 +90,7 @@ function Dashboard() {
         ) : <Empty>Belum ada tulisan. Mulai satu dari Quick-Add.</Empty>}
       </Panel>
 
-      <Weekly />
+      <Panel icon="🗓️" title="Kalender-Progress"><CalendarView compact /></Panel>
     </div>
   )
 }

@@ -8,7 +8,7 @@ const fmt = (s) => new Date(s).toLocaleDateString('id-ID', { day: 'numeric', mon
 const words = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0)
 
 function Body() {
-  const { data, openForm } = useApp()
+  const { data, select } = useApp()
   const [reading, setReading] = useState(null)
   const [filter, setFilter] = useState('semua')
   useEffect(() => { const k = new URLSearchParams(location.search).get('k'); if (k === 'opini' || k === 'fiksi') setFilter(k) }, [])
@@ -18,7 +18,7 @@ function Body() {
     <section className="page writing">
       <div className="page-head">
         <h1>Tulisan</h1>
-        <button className="btn solid sm" onClick={() => openForm('post', { kind: filter === 'fiksi' ? 'fiksi' : 'opini' })}>+ Tulis baru</button>
+        <button className="btn solid sm" onClick={() => select('post', null, { kind: filter === 'fiksi' ? 'fiksi' : 'opini' })}>+ Tulis baru</button>
       </div>
       <Tabs tabs={[['semua', 'Semua'], ['opini', 'Opini'], ['fiksi', 'Fiksi']]} value={filter} onChange={setFilter} extra={<span className="count">{data.posts.length} tulisan</span>} />
       {list.length === 0 && <Empty>Belum ada tulisan.</Empty>}
@@ -41,7 +41,7 @@ function Body() {
             <h2>{reading.title}</h2>
             <p className="pmeta">{fmt(reading.created_at)}</p>
             <div className="body">{reading.body.split(/\n{2,}/).map((para, i) => <p key={i}>{para}</p>)}</div>
-            <div className="wfoot"><button className="btn ghost sm" onClick={() => { openForm('post', reading); setReading(null) }}>Edit</button></div>
+            <div className="wfoot"><button className="btn ghost sm" onClick={() => { select('post', reading.id); setReading(null) }}>Edit</button></div>
           </article>
         </Overlay>
       )}

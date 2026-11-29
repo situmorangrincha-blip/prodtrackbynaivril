@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import { useApp } from '@/lib/store'
 import { Panel } from './ui'
-import { pickFrog } from '@/lib/stats'
+import { Bar } from './ui'
+import { pickFrog, dayStat, listStat } from '@/lib/calc'
 import { today, ymd, addDays, HARI_FULL, BLN_FULL, weekNo } from '@/lib/dates'
 
 export const MOODS = [['productive', '🟢', 'Produktif'], ['calm', '🔵', 'Tenang'], ['inspired', '🟣', 'Terinspirasi'], ['tired', '🟠', 'Lelah'], ['stressed', '🔴', 'Tertekan']]
@@ -10,18 +11,19 @@ const KEY = () => 'sb_daily_' + today()
 const blank = { mood: '', top: [0, 1, 2].map(() => ({ t: '', done: false })) }
 
 export default function DailyReport() {
-  const { data, update } = useApp()
+  const { data, select } = useApp()
   const t = today(), now = new Date()
   const [d, setD] = useState(blank)
   useEffect(() => { try { setD({ ...blank, ...JSON.parse(localStorage.getItem(KEY()) || '{}') }) } catch {} }, [])
   const save = (n) => { setD(n); try { localStorage.setItem(KEY(), JSON.stringify(n)) } catch {} }
 
-  const open = data.tasks.filter((x) => !x.done)
+  const open = data.lists.filter((x) => !listStat(x, data.items).complete)
   const overdue = open.filter((x) => x.due && x.due < t)
   const lastWeek = open.filter((x) => x.due && x.due < t && x.due >= ymd(addDays(now, -7)))
   const monthEnd = ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0))
   const upcoming = open.filter((x) => x.due && x.due >= t && x.due <= monthEnd)
-  const frog = pickFrog(open)
+  const frog = pickFrog(data.lists, data.items)
+  const ds = dayStat(t, data.lists, data.items)
   const filled = d.top.filter((x) => x.t).length, doneN = d.top.filter((x) => x.done && x.t).length
 
   return (
@@ -38,9 +40,12 @@ export default function DailyReport() {
         <div className="frogline">
           <span>🐸 Frog hari ini</span>
           <b>{frog.title}</b>
-          <button className="btn solid xs" onClick={() => update('tasks', frog.id, { done: true })}>Selesai</button>
+          <button className="btn solid xs" onClick={() => select('list', frog.id)}>Buka</button>
         </div>
       )}
+      <p className="k">Progress hari ini</p>
+      <Bar v={ds.pct} tall label={ds.total ? `${ds.done}/${ds.total}` : '–'} />
+      <p className="remind">{ds.total ? `${ds.pct}% item jatuh tempo hari ini selesai · ✓${ds.acts} dicentang` : `Belum ada to-do list jatuh tempo hari ini · ✓${ds.acts} dicentang`}</p>
       <p className="k">Top 3 hari ini ({doneN}/{filled || 3})</p>
       <ul className="top3">
         {d.top.map((x, i) => (
@@ -51,10 +56,10 @@ export default function DailyReport() {
         ))}
       </ul>
       <p className="k warn">Jatuh tempo & mendatang</p>
-      <p className={`dueline ${overdue.length ? 'bad' : 'good'}`}>{overdue.length ? `Ada ${overdue.length} tugas telat. Beresin dulu.` : 'Aman! Tidak ada tugas telat.'}</p>
+      <p className={`dueline ${overdue.length ? 'bad' : 'good'}`}>{overdue.length ? `Ada ${overdue.length} to-do list telat. Beresin dulu.` : 'Aman! Tidak ada yang telat.'}</p>
       <p className="k">Pengingat</p>
-      <p className="remind">⚠️ {lastWeek.length} tugas telat minggu lalu</p>
-      <p className="remind">🔔 {upcoming.length} tugas jatuh tempo bulan ini</p>
+      <p className="remind">⚠️ {lastWeek.length} list telat minggu lalu</p>
+      <p className="remind">🔔 {upcoming.length} list jatuh tempo bulan ini</p>
     </Panel>
   )
 }
